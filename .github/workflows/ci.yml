@@ -123,8 +123,10 @@ jobs:
       - run: pip install bandit pip-audit
       - name: Bandit (static analysis)
         run: bandit -r backend agents rag workflows services monitoring infrastructure -c pyproject.toml -ll
-      - name: pip-audit (dependency vulnerabilities)
-        run: pip-audit -r requirements.txt
+      - name: Validate pip-audit exceptions (approval, expiry, upstream fix)
+        run: python scripts/check_audit_exceptions.py --check-upstream
+      - name: pip-audit (dependency vulnerabilities; only the documented, time-boxed exceptions are ignored)
+        run: pip-audit -r requirements.txt $(python scripts/check_audit_exceptions.py --ignore-args)
       - name: Trivy filesystem scan (vulnerabilities, secrets, misconfiguration)
         uses: aquasecurity/trivy-action@master
         with:

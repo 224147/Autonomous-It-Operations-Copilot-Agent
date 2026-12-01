@@ -1,0 +1,66 @@
+{
+  "policy": "Temporary, documented exceptions for pip-audit findings that have NO upstream fix. Each entry must name an approver, list the compensating controls, and expire within 90 days of approval. CI fails when an entry expires or when the package publishes a release newer than the last affected version. See CI_FIX_REPORT.md.",
+  "exceptions": [
+    {
+      "id": "PYSEC-2026-311",
+      "aliases": ["GHSA-f4j7-r4q5-qw2c", "CVE-2026-45829"],
+      "package": "chromadb",
+      "last_affected_version": "1.5.9",
+      "severity": "critical (CVSS 10.0)",
+      "summary": "Pre-auth code injection: Chroma server loads a model with trust_remote_code from a create-collection request.",
+      "mitigations": [
+        "Backend never runs the Chroma server; it uses PersistentClient (embedded) or HttpClient to an internal chroma service",
+        "Chroma service is not published (docker-compose) and only reachable from backend/migrate pods (NetworkPolicy 'datastores')",
+        "rag.store.assert_safe_collection_config refuses collections whose stored config requests trust_remote_code or a non-default embedding function"
+      ],
+      "approved_by": "Akhil Sharma",
+      "approved_on": "2026-12-01",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "PYSEC-2026-3814",
+      "aliases": ["GHSA-36p7-vc44-83pf", "CVE-2026-45833"],
+      "package": "chromadb",
+      "last_affected_version": "1.5.9",
+      "severity": "critical",
+      "summary": "Authenticated code injection via trust_remote_code in an update-collection request (UPDATE_COLLECTION permission).",
+      "mitigations": [
+        "Same network isolation as PYSEC-2026-311; only the backend holds a connection to the Chroma service",
+        "rag.store.assert_safe_collection_config fails closed on poisoned collection configs"
+      ],
+      "approved_by": "Akhil Sharma",
+      "approved_on": "2026-12-01",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "PYSEC-2026-3815",
+      "aliases": ["GHSA-xph7-9rjv-w5fr", "CVE-2026-45831"],
+      "package": "chromadb",
+      "last_affected_version": "1.5.9",
+      "severity": "high (CVSS 8.8)",
+      "summary": "SimpleRBACAuthorizationProvider ignores which tenant/database/collection a permission applies to.",
+      "mitigations": [
+        "Application does not use Chroma RBAC or multiple tenants; a single default tenant/database is used by one service identity",
+        "Chroma service reachable only from the backend"
+      ],
+      "approved_by": "Akhil Sharma",
+      "approved_on": "2026-12-01",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "PYSEC-2026-3813",
+      "aliases": ["GHSA-2wm9-hf6c-p5cr", "CVE-2026-45830"],
+      "package": "chromadb",
+      "last_affected_version": "1.5.9",
+      "severity": "high (CVSS 8.8)",
+      "summary": "Missing tenant authorization lets any authenticated Chroma user read/write any tenant's collections.",
+      "mitigations": [
+        "Single-tenant usage; no end-user or third-party credentials are issued for the Chroma service",
+        "Chroma service reachable only from the backend"
+      ],
+      "approved_by": "Akhil Sharma",
+      "approved_on": "2026-12-01",
+      "expires_on": "2027-01-31"
+    }
+  ]
+}

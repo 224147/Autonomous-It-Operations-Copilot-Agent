@@ -13,7 +13,7 @@ from monitoring.log_ingestion.loki import LokiConnector, parse_loki_push
 from monitoring.metric_ingestion.prometheus import PrometheusConnector, parse_otlp_metrics
 from monitoring.trace_ingestion.otlp import parse_otlp_traces
 from rag.embeddings import HashingEmbedder, tokenize
-from rag.store import KnowledgeBase, chunk_text
+from rag.store import KnowledgeBase, UnsafeCollectionConfigError, assert_safe_collection_config, chunk_text
 
 
 def test_alertmanager_parser_resolves_service_and_state():
@@ -137,3 +137,37 @@ def test_metadata_is_flattened_for_chroma(kb):
     meta = kb.get("m")["metadata"]
     assert meta["tags"] == "a,b" and meta["n"] == 3 and "none" not in meta and isinstance(meta["obj"], str)
     assert json.dumps(meta)
+
+
+class _FakeCollection:
+    def __init__(self, configuration_json):
+        self.configuration_json = configuration_json
+
+
+class _FakeClient:
+    def __init__(self, configuration_json):
+        self._collection = _FakeCollection(configuration_json)
+
+    def get_or_create_collection(self, **_kwargs):
+        return self._collection
+
+
+def test_real_collection_config_is_accepted(kb):
+    assert_safe_collection_config(kb._collection)  # Chroma's built-in default embedding function only
+
+
+@pytest.mark.parametrize("config", [
+    {"embedding_function": {"type": "known", "name": "sentence_transformer",
+                            "config": {"model_name": "attacker/model", "kwargs": {"trust_remote_code": True}}}},
+    {"embedding_function": {"type": "known", "name": "huggingface_server", "config": {}}},
+    {"embedding_function": {"type": "known", "name": "default", "config": {"trust_remote_code": "true"}}},
+])
+def test_unsafe_collection_config_is_refused(config):
+    """Mitigation for CVE-2026-45829 / CVE-2026-45833: never use a collection whose stored config can load remote code."""
+    with pytest.raises(UnsafeCollectionConfigError):
+        KnowledgeBase(HashingEmbedder(), client=_FakeClient(config))
+
+
+def test_collection_without_embedding_function_config_is_accepted():
+    KnowledgeBase(HashingEmbedder(), client=_FakeClient({"hnsw": {"space": "cosine"}, "embedding_function": None}))
+    KnowledgeBase(HashingEmbedder(), client=_FakeClient(None))

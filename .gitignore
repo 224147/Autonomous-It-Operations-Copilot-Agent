@@ -237,6 +237,8 @@ htmlcov/
 .env.*
 !.env.example
 data/
+# Frontend source folders named "data" are code, not runtime data
+!frontend/src/**/data/
 .tmp/
 *.db
 *.sqlite3

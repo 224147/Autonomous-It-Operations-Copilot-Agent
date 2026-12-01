@@ -115,6 +115,42 @@ class _BM25:
         return scores
 
 
+# Embeddings are always computed by this application (rag.embeddings) and passed explicitly; the collection's
+# server-side embedding function is never used. Chroma <= 1.5.9 can be made to load a model with trust_remote_code
+# from a collection's embedding-function config (CVE-2026-45829 / CVE-2026-45833, no upstream fix yet), so refuse to
+# work with a collection whose stored config names anything other than Chroma's built-in default, or that asks for
+# remote code anywhere. See CI_FIX_REPORT.md.
+ALLOWED_EMBEDDING_FUNCTIONS = frozenset({"default"})
+
+
+class UnsafeCollectionConfigError(RuntimeError):
+    """The vector-store collection carries an embedding-function config this application does not allow."""
+
+
+def _contains_remote_code_flag(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(
+            (str(k).lower() == "trust_remote_code" and bool(v)) or _contains_remote_code_flag(v) for k, v in value.items()
+        )
+    if isinstance(value, list | tuple):
+        return any(_contains_remote_code_flag(v) for v in value)
+    return False
+
+
+def assert_safe_collection_config(collection: Any) -> None:
+    config = getattr(collection, "configuration_json", None)
+    if not isinstance(config, dict):
+        return  # clients without collection configuration support (pre-1.0) cannot carry an embedding-function config
+    if _contains_remote_code_flag(config):
+        raise UnsafeCollectionConfigError("collection configuration requests trust_remote_code; refusing to use it")
+    ef = config.get("embedding_function")
+    if ef is None:
+        return
+    name = ef.get("name") if isinstance(ef, dict) else None
+    if name not in ALLOWED_EMBEDDING_FUNCTIONS:
+        raise UnsafeCollectionConfigError(f"collection embedding function {name!r} is not allowed")
+
+
 class KnowledgeBase:
     def __init__(
         self,
@@ -134,6 +170,7 @@ class KnowledgeBase:
             self._client = chromadb.PersistentClient(path=persist_dir, settings=ChromaSettings(anonymized_telemetry=False))
         name = re.sub(r"[^a-zA-Z0-9_\-]", "_", f"{collection_prefix}_{embedder.id}")[:63]
         self._collection = self._client.get_or_create_collection(name=name, metadata={"hnsw:space": "cosine"})
+        assert_safe_collection_config(self._collection)
         self.collection_name = name
         self._lock = threading.RLock()
         self._bm25: _BM25 | None = None
