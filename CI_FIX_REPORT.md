@@ -129,3 +129,19 @@ Python 3.12.3, clean virtualenv:
 - **Security job, pip-audit**: expected to pass, with the 4 ChromaDB IDs reported as an explicit, approved and time-boxed exception, not as fixed.
   It will turn red again on 2027-01-31, or as soon as a newer chromadb is published.
 - Bandit is expected to pass (verified). Trivy and SonarQube weren't run locally.
+
+## 11. Follow-up: Trivy misconfiguration failures (security job, run 46638344419)
+After the pip-audit fix, the security job got as far as `trivy fs` and failed on 4 HIGH findings that had been there before (the job
+used to stop earlier, at pip-audit):
+- **DS-0002** `frontend/Dockerfile`: no `USER` instruction. Fix: `USER 101` in the runtime stage. `nginxinc/nginx-unprivileged` already
+  runs as uid 101 and listens on 8080, so behavior is unchanged.
+- **KSV-0014** ×3 `deployment/kubernetes/30-datastores.yaml` (postgres, redis, chroma): fix is `readOnlyRootFilesystem: true` on each
+  container, with writable paths on volumes: the existing data PVCs, the existing postgres socket emptyDir (`/var/run/postgresql`), and a new
+  `/tmp` emptyDir (256Mi) per container.
+
+Verification (Trivy 0.76.2, same version as CI): `trivy fs --scanners secret,misconfig --severity CRITICAL,HIGH --exit-code 1` → exit 0,
+both files report 0 misconfigurations. The local run reproduced the 4 findings before the fix. `kubeconform -strict` on the manifest: 6/6 valid.
+The vulnerability scanner couldn't run locally (no access to the Trivy DB mirror); it reported 0 in CI and no lockfile changed.
+**Not verified at runtime:** the containers weren't started (no Docker Hub access here). After deploying, confirm all three StatefulSets
+become Ready (`kubectl -n copilot rollout status statefulset/{postgres,redis,chroma}`). If an image needs another writable path, add an
+emptyDir for that path rather than dropping `readOnlyRootFilesystem`.

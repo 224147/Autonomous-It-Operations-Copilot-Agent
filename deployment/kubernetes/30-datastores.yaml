@@ -31,12 +31,14 @@ spec:
               valueFrom: {secretKeyRef: {name: copilot-secrets, key: POSTGRES_PASSWORD}}
           readinessProbe: {exec: {command: ["pg_isready", "-U", "copilot", "-d", "copilot"]}, periodSeconds: 10}
           resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 1Gi}}
-          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
           volumeMounts:
             - {name: data, mountPath: /var/lib/postgresql/data}
             - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - {name: run, emptyDir: {}}
+        - {name: tmp, emptyDir: {sizeLimit: 256Mi}}
   volumeClaimTemplates:
     - metadata: {name: data}
       spec: {accessModes: ["ReadWriteOnce"], resources: {requests: {storage: 20Gi}}}
@@ -69,8 +71,9 @@ spec:
           ports: [{containerPort: 6379, name: redis}]
           readinessProbe: {tcpSocket: {port: 6379}, periodSeconds: 10}
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
-          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
-          volumeMounts: [{name: data, mountPath: /data}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 256Mi}}]
   volumeClaimTemplates:
     - metadata: {name: data}
       spec: {accessModes: ["ReadWriteOnce"], resources: {requests: {storage: 5Gi}}}
@@ -103,8 +106,9 @@ spec:
           ports: [{containerPort: 8000, name: http}]
           readinessProbe: {tcpSocket: {port: 8000}, periodSeconds: 10}
           resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
-          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
-          volumeMounts: [{name: data, mountPath: /data}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 256Mi}}]
   volumeClaimTemplates:
     - metadata: {name: data}
       spec: {accessModes: ["ReadWriteOnce"], resources: {requests: {storage: 10Gi}}}
