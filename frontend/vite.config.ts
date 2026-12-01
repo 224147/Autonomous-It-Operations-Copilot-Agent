@@ -2,6 +2,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// Dev-server proxy so the same-origin API base ("") reaches the FastAPI backend, mirroring nginx.conf.
 const target = process.env.VITE_PROXY_TARGET || "http://localhost:8000";
 
 export default defineConfig({
@@ -14,23 +15,8 @@ export default defineConfig({
       "/ws": { target, changeOrigin: true, ws: true },
     },
   },
-  build: {
-    sourcemap: false,
-    chunkSizeWarningLimit: 900,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          mui: ["@mui/material", "@mui/icons-material"],
-          charts: ["recharts"],
-          vendor: ["react", "react-dom", "react-router-dom", "@reduxjs/toolkit", "react-redux", "@tanstack/react-query"],
-        },
-      },
-    },
-  },
   test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    css: false,
+    environment: "node",
+    include: ["src/**/*.test.ts"],
   },
 });
